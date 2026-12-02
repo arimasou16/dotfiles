@@ -1,8 +1,4 @@
 # Beets configuration --------------------------------------------------------
-# beets version 1.4.7
-# Python version 3.7.0
-# Matthew Rothfuss 10/03/2018
-
 library: ~/.config/beets/musiclibrary.blb
 directory: /mnt/hdd1/My Music/
 
@@ -18,10 +14,11 @@ replace:
 
 art_filename: folder
 threaded: yes
-format_item: $artist - $album - $title
-sort_item: artist+ year+ album+ disc+ track+
+format_item: $artist   $album   $title
+format_album: $albumartist   $album   $path
+sort_item: albumartist+ year+ album+ disc+ track+
 sort_album: albumartist+ year+ album+
-per_disc_numbering: no
+per_disc_numbering: yes
 clutter:
   - "Thumbs.DB"
   - "Thumbs.db"
@@ -40,61 +37,75 @@ import:
   resume: ask
   timid: no
   log: beetslog.log
-  incremental: no
-  from_scratch: yes
+  incremental: yes
+  incremental_skip_later: no
+  from_scratch: no
   quiet: yes
-  quiet_fallback: yes
-  default_action: skip
+  quiet_fallback: asis
+  default_action: asis
   languages: jp en kr
   autotag: no
   ignore:
     - ".*"
     - "System Volume Information"
     - "lost+found"
-  duplicate_action: remove
-    #  set_fields:
-    #    genre: 'No Write Tag'
-    #    artist: 'No Write Tag'
-    #    album: 'No Write Tag'
+  duplicate_action: skip
+  group_albums: no
 
 # Paths ----------------------------------------------------------------------
 paths:
-  default: $albumartist/$album%aunique{}/${filetrack}_${title}
+  default: $albumartist/$album%aunique{}%if{$multidisc, Disc $disc_num}/${filetrack}_${title}
   singleton: Singletons/$artist - $title
-  comp: Various Artists/$album%aunique{}/${filetrack}_${title}
-  albumtype:soundtrack: Original Soundtrack/$album/${filetrack}_${title}
+  comp: Various Artists/$album%aunique{}%if{$multidisc, Disc $disc_num}/${filetrack}_${title}
+  albumtype:soundtrack: Original Soundtrack/$album%if{$multidisc, Disc $disc_num}/${filetrack}_${title}
 
 # Plugins --------------------------------------------------------------------
 
-plugins: info inline duplicates rewrite edit embedart fetchart scrub zero play
+plugins: info inline duplicates rewrite edit embedart fetchart scrub zero play hook
 
 edit:
+  albumfields: album albumartist genres year
   itemfields: album albumartist artist year disc disctotal genre genres title track tracktotal
 
 embedart:
-  auto: no
-  ifempty: yes
+  auto: yes
+  ifempty: no
   maxwidth: 0
   quality: 0
   remove_art_file: no
 
 scrub:
-  auto: yes
+  auto: no
 
 zero:
-  fields: comments original_year comp bpm year month day disc disctotal
+  fields: comments original_year comp bpm year month day disc disctotal encoder isrc label barcode
   year: [^0$]
   disc: [^0$]
   disctotal: [^0$]
   update_database: true
 
 play:
-  #command: /usr/bin/mpv --no-video
-  command: /usr/bin/mpv --autofit=50%
+  command: /usr/bin/mpv --autofit=30%
 
 fetchart:
-  sources: filesystem coverart itunes amazon albumart
+  sources:
+      - filesystem
+      - coverart
+      - itunes
+      - amazon
+      - albumart
   cover_format: JPEG
 
 item_fields:
-  filetrack: u'%02i' % (track) if tracktotal > 9 else u'%01i' % (track)
+  filetrack: f"{track:02d}" if tracktotal > 9 else f"{track:d}"
+  multidisc: 1 if disctotal > 1 else 0
+  disc_num: int(disc)
+
+hook:
+  hooks:
+    - event: after_write
+      command: sh -c 'if [ "{item.format}" = "FLAC" ]; then metaflac --remove-tag="TRACK" --remove-tag="TRACKC" --remove-tag="ALBUM ARTIST" --remove-tag="ALBUM_ARTIST" --remove-tag="DISC" --remove-tag="DISCTOTAL" --remove-tag="DISCC" --remove-tag="YEAR" "{item.path}"; fi'
+
+#lyricsmanager:
+#  extensions: [.lrc, .txt]
+#
